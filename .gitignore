@@ -1,0 +1,24 @@
+.venv/
+__pycache__/
+*.egg-info/
+build/
+dist/
+.DS_Store
+
+# Raw catalogues & cached spectra (re-fetched automatically by scripts)
+data/raw/*.csv
+data/cache/
+
+# Large rendered raster figures (keep derived CSV tables if desired)
+outputs/*/figures/
+
+# LaTeX build artefacts
+*.aux
+*.bbl
+*.blg
+*.log
+*.out
+*.toc
+*.fls
+*.fdb_latexmk
+*.synctex.gz
