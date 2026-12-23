@@ -7,7 +7,7 @@ import numpy as np
 import pandas as pd
 
 from wd_colour import DEFAULT_CACHE_DIR, DEFAULT_CATALOGUE_PATH, DEFAULT_OUTPUT_DIR
-from wd_colour.colourimetry import clean_spectrum, log, spectrum_to_colour, wdj_to_stem
+from wd_colour.colorimetry import clean_spectrum, log, spectrum_to_colour, wdj_to_stem
 from wd_colour.desi import load_catalogue
 from wd_colour.plotting import plot_cie_diagram, plot_disc_visualisations
 

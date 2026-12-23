@@ -13,7 +13,7 @@ from matplotlib.path import Path as MplPath
 import matplotlib.pyplot as plt
 import numpy as np
 
-from .colourimetry import (
+from .colorimetry import (
     BB_TEMPS,
     BB_U,
     BB_V,

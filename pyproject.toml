@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "wd-colour"
 version = "0.1.0"
-description = "CIE 1931 and sRGB colourimetry pipeline for cool white dwarfs in DESI DR1"
+description = "CIE 1931 and sRGB colorimetry code for cool white dwarfs in DESI DR1"
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [

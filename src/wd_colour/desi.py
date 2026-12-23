@@ -16,7 +16,7 @@ import numpy as np
 import pandas as pd
 import requests
 
-from .colourimetry import log, wdj_to_stem
+from .colorimetry import log, wdj_to_stem
 
 LBL_BASE = "https://lbl.gov"
 SURVEY_PROGRAMMES: tuple[tuple[str, str], ...] = (

@@ -13,7 +13,7 @@ from wd_colour import (
     DEFAULT_OUTPUT_DIR,
     EXCLUDED_CALIBRATION_ARTEFACTS,
 )
-from wd_colour.colourimetry import (
+from wd_colour.colorimetry import (
     WAVE_GRID_NM,
     clean_spectrum,
     spectrum_to_colour,

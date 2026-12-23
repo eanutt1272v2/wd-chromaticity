@@ -10,7 +10,7 @@ import pandas as pd
 import requests
 
 from wd_colour import DEFAULT_CACHE_DIR, DEFAULT_CATALOGUE_PATH, DEFAULT_OUTPUT_DIR
-from wd_colour.colourimetry import (
+from wd_colour.colorimetry import (
     as_float,
     clean_spectrum,
     log,
