@@ -18,7 +18,7 @@ import requests
 
 from .colorimetry import log, wdj_to_stem
 
-LBL_BASE = "https://lbl.gov"
+LBL_BASE = "https://data.desi.lbl.gov/public/dr1/spectro/redux/iron/healpix"
 SURVEY_PROGRAMMES: tuple[tuple[str, str], ...] = (
     ("main", "bright"),
     ("main", "dark"),

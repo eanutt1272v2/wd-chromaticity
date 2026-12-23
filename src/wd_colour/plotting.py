@@ -304,18 +304,79 @@ def plot_cie_diagram(
     bench_s = dot_s + 2.0
     bench_lw = 0.35
     bench_half_pt = 0.5 * (bench_s**0.5) + 0.5 * bench_lw
+
+    x_span, y_span = x_max - x_min, y_max - y_min
+    placed_boxes: list[tuple[float, float, float, float]] = [
+        (x_min, x_min + 0.44 * x_span, y_max - 0.24 * y_span, y_max),
+    ]
+    box_w, box_h = 0.135 * x_span, 0.028 * y_span
+    pt_to_dx = x_span / (5.6 * 72.0)
+    pt_to_dy = y_span / (5.2 * 72.0)
+
+    candidate_offsets: list[tuple[float, float, str]] = [
+        (-16.0, 14.0, "right"),
+        (16.0, 14.0, "left"),
+        (-18.0, -14.0, "right"),
+        (18.0, -14.0, "left"),
+        (-24.0, 4.0, "right"),
+        (24.0, 4.0, "left"),
+        (-14.0, 26.0, "right"),
+        (14.0, 26.0, "left"),
+        (-14.0, -26.0, "right"),
+        (14.0, -26.0, "left"),
+        (-30.0, -22.0, "right"),
+        (30.0, -22.0, "left"),
+    ]
+
+    def _box_for(px: float, py: float, dx: float, dy: float, ha: str) -> tuple[float, float, float, float]:
+        cx = px + dx * pt_to_dx
+        cy = py + dy * pt_to_dy
+        if ha == "right":
+            return (cx - box_w, cx, cy - 0.5 * box_h, cy + 0.5 * box_h)
+        return (cx, cx + box_w, cy - 0.5 * box_h, cy + 0.5 * box_h)
+
+    def _overlap_score(box: tuple[float, float, float, float], px: float, py: float) -> float:
+        x0, x1, y0, y1 = box
+        score = 0.0
+        if x0 < x_min + 0.01 * x_span or x1 > x_max - 0.01 * x_span:
+            score += 50.0
+        if y0 < y_min + 0.01 * y_span or y1 > y_max - 0.01 * y_span:
+            score += 50.0
+        pad_x, pad_y = 0.012 * x_span, 0.006 * y_span
+        for bx0, bx1, by0, by1 in placed_boxes:
+            ox = max(0.0, min(x1 + pad_x, bx1 + pad_x) - max(x0 - pad_x, bx0 - pad_x))
+            oy = max(0.0, min(y1 + pad_y, by1 + pad_y) - max(y0 - pad_y, by0 - pad_y))
+            if ox > 0.0 and oy > 0.0:
+                score += 100.0 * (ox / box_w) * (oy / box_h) + 5.0
+        idx_bb = int(np.argmin(np.hypot(BB_XY[:, 0] - px, BB_XY[:, 1] - py)))
+        away_x = px - BB_XY[idx_bb, 0]
+        away_y = py - BB_XY[idx_bb, 1]
+        cx, cy = 0.5 * (x0 + x1), 0.5 * (y0 + y1)
+        if (cx - px) * away_x + (cy - py) * away_y < 0:
+            score += 0.5
+        return score
+
     for sid in label_ids:
         sub = results_df[results_df["star_id"] == sid]
         if sub.empty:
             continue
         r = sub.iloc[0]
-        dx, dy, ha = offsets.get(sid, (-8.0, 6.0, "right"))
+        px, py = float(r["x"]), float(r["y"])
+        if sid in offsets:
+            dx, dy, ha = offsets[sid]
+        else:
+            dx, dy, ha = min(
+                candidate_offsets,
+                key=lambda cand: _overlap_score(_box_for(px, py, *cand), px, py),
+            )
+        placed_boxes.append(_box_for(px, py, dx, dy, ha))
+
         ray_norm = max((dx * dx + dy * dy) ** 0.5, 1e-9)
         ux, uy = abs(dx) / ray_norm, abs(dy) / ray_norm
         shrink_b = bench_half_pt / max(ux, uy, 1e-9) if sid in bench_set else radius_pt
         ax.annotate(
             short_wd_label(sid),
-            (r["x"], r["y"]),
+            (px, py),
             xytext=(dx, dy),
             textcoords="offset points",
             fontsize=7.0,

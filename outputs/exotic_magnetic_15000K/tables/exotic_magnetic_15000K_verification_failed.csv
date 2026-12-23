@@ -1,0 +1,1 @@
+star_id,specType,TEFF,duv_sky,green_excess,hex,ps1_synth_g_r,ps1_synth_r_i,gaia_id,dist_pc,distant_gt_100pc,gal_ebv_approx,ruwe,pm_sep_arcsec,ps1_g_r,ps1_r_i,delta_g_r,delta_r_i,overlap_sigma,vizier,pass_duv,pass_ruwe,pass_pm,pass_overlap,pass_g_r,pass_r_i,passed

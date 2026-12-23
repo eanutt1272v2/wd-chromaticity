@@ -1,8 +1,0 @@
-astropy>=6.0
-astropy-healpix>=1.0
-colour-science>=0.4.7
-matplotlib>=3.8
-numpy>=2.0
-pandas>=2.2
-requests>=2.31
-scipy>=1.13
