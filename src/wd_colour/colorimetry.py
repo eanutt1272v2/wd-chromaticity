@@ -3,8 +3,9 @@ from __future__ import annotations
 import time
 import colour
 import numpy as np
+from numpy.typing import NDArray
 
-M_XYZ_TO_SRGB = np.array(
+M_XYZ_TO_SRGB: NDArray[np.float64] = np.array(
     [
         [3.2410, -1.5374, -0.4986],
         [-0.9692, 1.8760, 0.0416],
@@ -13,9 +14,9 @@ M_XYZ_TO_SRGB = np.array(
     dtype=np.float64,
 )
 
-WAVE_GRID_NM = np.arange(360.0, 831.0, 1.0)
+WAVE_GRID_NM: NDArray[np.float64] = np.arange(360.0, 831.0, 1.0, dtype=np.float64)
 _CMF_RAW = colour.MSDS_CMFS["CIE 1931 2 Degree Standard Observer"]
-CMF_XYZ = np.column_stack(
+CMF_XYZ: NDArray[np.float64] = np.column_stack(
     [
         np.interp(WAVE_GRID_NM, _CMF_RAW.wavelengths, _CMF_RAW.values[:, i])
         for i in range(3)
@@ -74,7 +75,7 @@ def xy_to_uv1960(x: np.ndarray | float, y: np.ndarray | float):
     return (4.0 * x) / denom, (6.0 * y) / denom
 
 
-def _build_blackbody_locus() -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+def _build_blackbody_locus() -> tuple[NDArray[np.float64], NDArray[np.float64], NDArray[np.float64], NDArray[np.float64]]:
     temps = np.geomspace(1500.0, 150000.0, 2500)
     w_m = WAVE_GRID_NM[None, :] * 1e-9
     h, c, k_b = 6.62607015e-34, 2.99792458e8, 1.380649e-23
@@ -88,7 +89,7 @@ def _build_blackbody_locus() -> tuple[np.ndarray, np.ndarray, np.ndarray, np.nda
 BB_TEMPS, BB_XY, BB_U, BB_V = _build_blackbody_locus()
 
 
-def srgb_oetf(linear_rgb: np.ndarray) -> np.ndarray:
+def srgb_oetf(linear_rgb: NDArray[np.float64]) -> NDArray[np.float64]:
     lin = np.clip(linear_rgb, 0.0, 1.0)
     return np.where(
         lin <= 0.0031308, 12.92 * lin, 1.055 * np.power(lin, 1.0 / 2.4) - 0.055

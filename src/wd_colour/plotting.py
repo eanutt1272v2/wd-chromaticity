@@ -1,6 +1,8 @@
 from __future__ import annotations
 
+from collections.abc import Iterable
 from dataclasses import dataclass
+import logging
 from pathlib import Path
 import re
 import shutil
@@ -8,10 +10,16 @@ import shutil
 import matplotlib
 
 matplotlib.use("Agg")
+from matplotlib.axes import Axes
+from matplotlib.figure import Figure
 from matplotlib.lines import Line2D
 from matplotlib.path import Path as MplPath
 import matplotlib.pyplot as plt
+from typing import Any
+
 import numpy as np
+from numpy.typing import NDArray
+import pandas as pd
 
 from .colorimetry import (
     BB_TEMPS,
@@ -24,9 +32,9 @@ from .colorimetry import (
     srgb_oetf,
 )
 
-_M_SRGB_TO_XYZ = np.linalg.inv(M_XYZ_TO_SRGB)
+_M_SRGB_TO_XYZ: NDArray[np.float64] = np.linalg.inv(M_XYZ_TO_SRGB)
 
-_CLARET_PROFILES: dict[str, tuple[np.ndarray, np.ndarray, np.ndarray]] = {
+_CLARET_PROFILES: dict[str, tuple[NDArray[np.float64], NDArray[np.float64], NDArray[np.float64]]] = {
     "DZ": (
         np.array([0.46, 0.24, -0.10, 0.04]),
         np.array([0.56, 0.22, -0.06, 0.03]),
@@ -69,12 +77,13 @@ def short_wd_label(wdj: str) -> str:
 
 
 def apply_style() -> None:
+    logging.getLogger("matplotlib.font_manager").setLevel(logging.ERROR)
     has_tex = shutil.which("latex") is not None
     plt.rcParams.update(
         {
             "text.usetex": has_tex,
             "font.family": "serif",
-            "font.serif": ["Computer Modern Roman", "CMU Serif", "DejaVu Serif"],
+            "font.serif": ["CMU Serif", "DejaVu Serif"],
             "mathtext.fontset": "cm",
             "axes.linewidth": 0.55,
             "axes.edgecolor": "#000000",
@@ -105,7 +114,7 @@ def apply_style() -> None:
     )
 
 
-def _claret_eval(mu: np.ndarray, coeffs: np.ndarray, clamp: bool = True) -> np.ndarray:
+def _claret_eval(mu: NDArray[np.float64], coeffs: NDArray[np.float64], clamp: bool = True) -> NDArray[np.float64]:
     """Claret four-term limb-darkening law (Eq. 9 of Hollands et al. 2026) in float64."""
     mu_c = np.clip(np.asarray(mu, dtype=np.float64), 0.0, 1.0)
     terms = sum(
@@ -116,8 +125,8 @@ def _claret_eval(mu: np.ndarray, coeffs: np.ndarray, clamp: bool = True) -> np.n
 
 
 def claret_rgb_at_mu(
-    mu: np.ndarray, lin_rgb, spec_type: str = "DZ", clamp: bool = True
-) -> np.ndarray:
+    mu: NDArray[np.float64], lin_rgb: Any, spec_type: str = "DZ", clamp: bool = True
+) -> NDArray[np.float64]:
     upper = str(spec_type).upper()
     key = "DQ" if upper.startswith("DQ") else ("DZ" if upper.startswith("DZ") else "DA")
     c_r, c_g, c_b = _CLARET_PROFILES[key]
@@ -135,8 +144,8 @@ def claret_rgb_at_mu(
 
 
 def make_stellar_disc(
-    lin_rgb, spec_type: str = "DZ", size: int = 512, supersample: int = 2
-) -> np.ndarray:
+    lin_rgb: Any, spec_type: str = "DZ", size: int = 512, supersample: int = 2
+) -> NDArray[np.float64]:
     n = size * supersample
     span = 1.18
     coords = np.linspace(-span, span, n)
@@ -159,12 +168,12 @@ def make_stellar_disc(
 
 def _cie_background(
     x_min: float, x_max: float, y_min: float, y_max: float, n: int = 480
-) -> np.ndarray:
+) -> NDArray[np.float64]:
     xx, yy = np.meshgrid(np.linspace(x_min, x_max, n), np.linspace(y_min, y_max, n))
     xyz = np.stack([xx, yy, np.maximum(1.0 - xx - yy, 0.0)], axis=-1)
     lin = np.clip(np.einsum("ij,...j->...i", M_XYZ_TO_SRGB, xyz), 0.0, None)
-    peak = np.max(lin, axis=-1, keepdims=True)
-    disp = srgb_oetf(np.divide(lin, peak, out=np.zeros_like(lin), where=peak > 0))
+    peak: NDArray[np.float64] = np.max(lin, axis=-1, keepdims=True)
+    disp: NDArray[np.float64] = srgb_oetf(np.divide(lin, peak, out=np.zeros_like(lin), where=peak > 0))
     sl_xy = CMF_XYZ[:, :2] / CMF_XYZ.sum(axis=1, keepdims=True)
     inside = (
         MplPath(sl_xy)
@@ -176,14 +185,14 @@ def _cie_background(
 
 
 def _uv_to_xy(
-    u_val: np.ndarray | float, v_val: np.ndarray | float
-) -> tuple[np.ndarray | float, np.ndarray | float]:
+    u_val: NDArray[np.float64], v_val: NDArray[np.float64]
+) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
     denom = 2.0 * u_val - 8.0 * v_val + 4.0
     return (3.0 * u_val) / denom, (2.0 * v_val) / denom
 
 
 def plot_cie_diagram(
-    results_df,
+    results_df: pd.DataFrame,
     out_path: Path,
     bounds: tuple[float, float, float, float] = (0.20, 0.55, 0.18, 0.52),
     label_ids: Iterable[str] = (),
@@ -192,11 +201,13 @@ def plot_cie_diagram(
 ) -> None:
     apply_style()
     x_min, x_max, y_min, y_max = bounds
+    fig: Figure
+    ax: Axes
     fig, ax = plt.subplots(figsize=(5.6, 5.2), dpi=300)
     ax.imshow(
         _cie_background(x_min, x_max, y_min, y_max, n=480),
         origin="lower",
-        extent=[x_min, x_max, y_min, y_max],
+        extent=(x_min, x_max, y_min, y_max),
         aspect="auto",
         zorder=0,
     )
@@ -244,26 +255,26 @@ def plot_cie_diagram(
         if norm == 0.0:
             continue
         nu, nv = -dv_t / norm, du_t / norm
-        half = 0.015 if temp_k in (2000, 5000, 10000) else 0.0065
+        half = 0.0065 if temp_k in (2000, 5000, 10000) else 0.0030
         x_seg, y_seg = _uv_to_xy(
             np.array([u0 - half * nu, u0 + half * nu]),
             np.array([v0 - half * nv, v0 + half * nv]),
         )
-        ax.plot(x_seg, y_seg, color="#000000", lw=0.65, zorder=3)
+        ax.plot(x_seg, y_seg, color="#000000", lw=0.75, zorder=3)
         if temp_k in (2000, 5000, 10000):
-            pad_xy = {2000: 0.008, 5000: 0.020, 10000: 0.024}[temp_k]
-            dx_off = -0.006 if temp_k in (5000, 10000) else 0.0
+            pad_xy = {2000: 0.000, 5000: -0.002, 10000: -0.002}[temp_k]
+            dx_off = {2000: -0.013, 5000: -0.005, 10000: -0.006}[temp_k]
             ax.text(
                 x_seg[0] + dx_off,
-                y_seg[0] - pad_xy,
+                y_seg[0] + pad_xy,
                 (
                     rf"{temp_k // 1000}$\,\mathrm{{kK}}$"
                     if temp_k == 2000
                     else f"{temp_k // 1000}"
                 ),
-                fontsize=7.6,
+                fontsize=9.5,
                 ha="center",
-                va="top",
+                va="bottom",
                 zorder=4,
             )
 
@@ -309,7 +320,7 @@ def plot_cie_diagram(
     placed_boxes: list[tuple[float, float, float, float]] = [
         (x_min, x_min + 0.44 * x_span, y_max - 0.24 * y_span, y_max),
     ]
-    box_w, box_h = 0.135 * x_span, 0.028 * y_span
+    box_w, box_h = 0.195 * x_span, 0.040 * y_span
     pt_to_dx = x_span / (5.6 * 72.0)
     pt_to_dy = y_span / (5.2 * 72.0)
 
@@ -328,14 +339,18 @@ def plot_cie_diagram(
         (30.0, -22.0, "left"),
     ]
 
-    def _box_for(px: float, py: float, dx: float, dy: float, ha: str) -> tuple[float, float, float, float]:
+    def _box_for(
+        px: float, py: float, dx: float, dy: float, ha: str
+    ) -> tuple[float, float, float, float]:
         cx = px + dx * pt_to_dx
         cy = py + dy * pt_to_dy
         if ha == "right":
             return (cx - box_w, cx, cy - 0.5 * box_h, cy + 0.5 * box_h)
         return (cx, cx + box_w, cy - 0.5 * box_h, cy + 0.5 * box_h)
 
-    def _overlap_score(box: tuple[float, float, float, float], px: float, py: float) -> float:
+    def _overlap_score(
+        box: tuple[float, float, float, float], px: float, py: float
+    ) -> float:
         x0, x1, y0, y1 = box
         score = 0.0
         if x0 < x_min + 0.01 * x_span or x1 > x_max - 0.01 * x_span:
@@ -379,7 +394,7 @@ def plot_cie_diagram(
             (px, py),
             xytext=(dx, dy),
             textcoords="offset points",
-            fontsize=7.0,
+            fontsize=10.5,
             ha=ha,
             va="center",
             arrowprops=dict(
@@ -443,12 +458,12 @@ def plot_cie_diagram(
     leg = ax.legend(
         handles=handles,
         loc="upper left",
-        fontsize=6.6,
-        handlelength=1.8,
-        borderpad=0.45,
+        fontsize=8.6,
+        handlelength=1.6,
+        labelspacing=0.32,
+        borderpad=0.38,
     )
     frame = leg.get_frame()
-    frame.set_boxstyle("square,pad=0.3")
     frame.set_linewidth(0.5)
     frame.set_edgecolor("#000000")
     frame.set_facecolor("#FFFFFF")
@@ -456,15 +471,16 @@ def plot_cie_diagram(
 
     ax.set_xlim(x_min, x_max)
     ax.set_ylim(y_min, y_max)
-    ax.set_xlabel(r"CIE $x$", fontsize=9.5)
-    ax.set_ylabel(r"CIE $y$", fontsize=9.5)
+    ax.tick_params(labelsize=11.0)
+    ax.set_xlabel(r"CIE $x$", fontsize=13.5)
+    ax.set_ylabel(r"CIE $y$", fontsize=13.5)
     fig.savefig(out_path, dpi=300, bbox_inches="tight", pad_inches=0.05)
     fig.savefig(out_path.with_suffix(".pdf"), bbox_inches="tight", pad_inches=0.05)
     plt.close(fig)
 
 
 def plot_disc_visualisations(
-    records: list[dict], out_path: Path, layout: DiscLayout = DiscLayout()
+    records: list[dict[str, Any]], out_path: Path, layout: DiscLayout = DiscLayout()
 ) -> None:
     apply_style()
     vis = (WAVE_GRID_NM >= 370.0) & (WAVE_GRID_NM <= 740.0)
@@ -476,7 +492,7 @@ def plot_disc_visualisations(
     fig_h = (
         layout.pad_b + n * layout.row_h + max(n - 1, 0) * layout.row_gap + layout.pad_t
     )
-    fig = plt.figure(figsize=(fig_w, fig_h), dpi=300)
+    fig: Figure = plt.figure(figsize=(fig_w, fig_h), dpi=300)
 
     mu_grid = np.linspace(0.0, 1.0, 200)
     mu_pts = np.linspace(0.05, 1.0, 9)
@@ -494,13 +510,13 @@ def plot_disc_visualisations(
         spt = rec["spt"]
         short_id = short_wd_label(rec["wdj"])
 
-        ax_s = fig.add_axes(
-            [
+        ax_s: Axes = fig.add_axes(
+            (
                 x_left,
                 (y0_in + layout.sub_h + layout.mid_gap) / fig_h,
                 w_left,
                 spec_h / fig_h,
-            ]
+            )
         )
         scale = max(float(np.percentile(rec["f_smooth"][vis], 99.5)), 1e-30)
         y_sm = np.clip(rec["f_smooth"][vis] / scale, 0.0, 1.05)
@@ -515,7 +531,7 @@ def plot_disc_visualisations(
             transform=ax_s.transAxes,
             ha="right",
             va="top",
-            fontsize=7.6,
+            fontsize=9.8,
             bbox=dict(
                 boxstyle="square,pad=0.16",
                 facecolor="#FFFFFF",
@@ -528,15 +544,15 @@ def plot_disc_visualisations(
         ax_s.set_xlim(370.0, 740.0)
         ax_s.set_ylim(0.0, 1.12)
         ax_s.set_yticks([0.0, 0.5, 1.0])
-        ax_s.set_ylabel(r"Normalised $F_{\lambda}$", fontsize=8.0)
-        ax_s.set_xlabel(r"Wavelength ($\mathrm{nm}$)", fontsize=7.5, labelpad=2)
-        ax_s.tick_params(labelsize=7.2)
+        ax_s.set_ylabel(r"Normalised $F_{\lambda}$", fontsize=10.2)
+        ax_s.set_xlabel(r"Wavelength ($\mathrm{nm}$)", fontsize=9.8, labelpad=2)
+        ax_s.tick_params(labelsize=9.2)
 
         sub_w = (layout.left_w - 2.0 * layout.sub_gap) / 3.0
         y_sub = y0_in / fig_h
         h_sub = layout.sub_h / fig_h
 
-        ax_mu = fig.add_axes([x_left, y_sub, sub_w / fig_w, h_sub])
+        ax_mu: Axes = fig.add_axes((x_left, y_sub, sub_w / fig_w, h_sub))
         rgb_mu = claret_rgb_at_mu(mu_grid, lin_rgb, spec_type=spt)
         rgb_pts = claret_rgb_at_mu(mu_pts, lin_rgb, spec_type=spt)
         for ch, c_hex in enumerate(("#D62728", "#2CA02C", "#1F77B4")):
@@ -546,17 +562,17 @@ def plot_disc_visualisations(
         ax_mu.set_ylim(0.0, 1.05)
         ax_mu.set_xticks([0.0, 0.5, 1.0])
         ax_mu.set_yticks([0.0, 0.5, 1.0])
-        ax_mu.set_xlabel(r"$\mu$", fontsize=7.5, labelpad=2)
-        ax_mu.set_ylabel(r"Linear $R/G/B$", fontsize=7.5, labelpad=2)
-        ax_mu.tick_params(labelsize=7.0)
+        ax_mu.set_xlabel(r"$\mu$", fontsize=9.6, labelpad=2)
+        ax_mu.set_ylabel(r"Linear $R/G/B$", fontsize=9.6, labelpad=2)
+        ax_mu.tick_params(labelsize=9.0)
 
-        ax_r = fig.add_axes(
-            [
+        ax_r: Axes = fig.add_axes(
+            (
                 (layout.pad_l + sub_w + layout.sub_gap) / fig_w,
                 y_sub,
                 sub_w / fig_w,
                 h_sub,
-            ]
+            )
         )
         rgb_r = claret_rgb_at_mu(mu_of_r, lin_rgb, spec_type=spt)
         for ch, c_hex in enumerate(("#D62728", "#2CA02C", "#1F77B4")):
@@ -567,17 +583,17 @@ def plot_disc_visualisations(
         ax_r.set_ylim(0.0, 1.05)
         ax_r.set_xticks([-1, 0, 1])
         ax_r.set_yticks([0.0, 0.5, 1.0])
-        ax_r.set_xlabel(r"$r$", fontsize=7.5, labelpad=2)
-        ax_r.set_ylabel(r"Linear $R/G/B$", fontsize=7.5, labelpad=2)
-        ax_r.tick_params(labelsize=7.0)
+        ax_r.set_xlabel(r"$r$", fontsize=9.6, labelpad=2)
+        ax_r.set_ylabel(r"Linear $R/G/B$", fontsize=9.6, labelpad=2)
+        ax_r.tick_params(labelsize=9.0)
 
-        ax_xy = fig.add_axes(
-            [
+        ax_xy: Axes = fig.add_axes(
+            (
                 (layout.pad_l + 2.0 * (sub_w + layout.sub_gap)) / fig_w,
                 y_sub,
                 sub_w / fig_w,
                 h_sub,
-            ]
+            )
         )
         valid_r = np.abs(r_grid) <= 0.99
         rgb_r_raw = claret_rgb_at_mu(
@@ -594,7 +610,7 @@ def plot_disc_visualisations(
         leg_xy = ax_xy.legend(
             loc="lower center",
             ncol=2,
-            fontsize=6.4,
+            fontsize=8.4,
             handlelength=1.1,
             columnspacing=0.8,
             borderpad=0.22,
@@ -606,17 +622,17 @@ def plot_disc_visualisations(
         ax_xy.set_ylim(0.15, 0.58)
         ax_xy.set_xticks([-1, 0, 1])
         ax_xy.set_yticks([0.2, 0.3, 0.4, 0.5])
-        ax_xy.set_xlabel(r"$r$", fontsize=7.5, labelpad=2)
-        ax_xy.set_ylabel(r"Chromaticity $(x, y)$", fontsize=7.5, labelpad=2)
-        ax_xy.tick_params(labelsize=7.0)
+        ax_xy.set_xlabel(r"$r$", fontsize=9.6, labelpad=2)
+        ax_xy.set_ylabel(r"Chromaticity $(x, y)$", fontsize=9.6, labelpad=2)
+        ax_xy.tick_params(labelsize=9.0)
 
-        ax_d = fig.add_axes(
-            [
+        ax_d: Axes = fig.add_axes(
+            (
                 (layout.pad_l + layout.left_w + layout.col_gap) / fig_w,
                 y0_in / fig_h,
                 disc_s / fig_w,
                 layout.row_h / fig_h,
-            ]
+            )
         )
         ax_d.set_facecolor("#000000")
         ax_d.imshow(make_stellar_disc(lin_rgb, spec_type=spt, size=512, supersample=2))

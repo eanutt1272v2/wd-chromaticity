@@ -4,9 +4,9 @@ from concurrent.futures import ThreadPoolExecutor
 import io
 import time
 
-from astropy import units as u
-from astropy.coordinates import SkyCoord
-from astropy.io import fits
+from astropy import units as u  # type: ignore[import-untyped]
+from astropy.coordinates import SkyCoord  # type: ignore[import-untyped]
+from astropy.io import fits  # type: ignore[import-untyped]
 import numpy as np
 import pandas as pd
 import requests

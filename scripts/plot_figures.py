@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 from pathlib import Path
+from typing import cast
 
 import numpy as np
 import pandas as pd
@@ -18,15 +19,15 @@ from wd_colour.desi import load_catalogue
 from wd_colour.plotting import plot_cie_diagram, plot_disc_visualisations
 
 CALLOUT_OFFSETS_PT: dict[str, tuple[float, float, str]] = {
-    "WDJ091336.37+443405.41": (-16.0, 14.0, "right"),
-    "WDJ042944.71-035422.00": (-24.0, 6.0, "right"),
-    "WDJ223250.55+035845.32": (18.0, -16.0, "left"),
-    "WDJ151417.00+142354.21": (-22.0, -26.0, "right"),
-    "WDJ223224.01-074434.26": (22.0, -32.0, "left"),
-    "WDJ101141.58+284559.07": (14.0, -18.0, "left"),
-    "WDJ073635.21+411828.68": (14.0, 14.0, "left"),
-    "WDJ221414.67+092325.32": (16.0, -12.0, "left"),
-    "WDJ100055.37+690330.42": (-16.0, 14.0, "right"),
+    "WDJ091336.37+443405.41": (-14.0, 14.0, "right"),
+    "WDJ042944.71-035422.00": (-18.0, 8.0, "right"),
+    "WDJ223250.55+035845.32": (16.0, -14.0, "left"),
+    "WDJ151417.00+142354.21": (-12.0, -24.0, "right"),
+    "WDJ223224.01-074434.26": (0.0, -30.0, "left"),
+    "WDJ101141.58+284559.07": (16.0, -24.0, "center"),
+    "WDJ073635.21+411828.68": (12.0, 20.0, "left"),
+    "WDJ221414.67+092325.32": (14.0, -12.0, "left"),
+    "WDJ100055.37+690330.42": (14.0, -14.0, "left"),
 }
 DEFAULT_CALLOUT_IDS: tuple[str, ...] = (
     "WDJ223250.55+035845.32",
@@ -239,9 +240,10 @@ def main() -> None:
     )
     saved_names.append(f"{run_tag}_chromaticity_all")
 
+    raw_subsamples: list[str] = cast(list[str], args.subsamples or [])
     prefixes = [
         p.strip()
-        for p in (args.subsamples or [])
+        for p in raw_subsamples
         if p.strip() and p.strip().lower() != "none"
     ]
     spt_upper = chrom_df["specType"].astype(str).str.upper()

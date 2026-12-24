@@ -8,15 +8,17 @@ import io
 from pathlib import Path
 import threading
 import time
+from typing import Any, cast
 
-from astropy import units as u
-from astropy.io import fits
-from astropy_healpix import HEALPix
+from astropy import units as u  # type: ignore[import-untyped]
+from astropy.io import fits  # type: ignore[import-untyped]
+from astropy_healpix import HEALPix  # type: ignore[import-untyped]
 import numpy as np
+from numpy.typing import NDArray
 import pandas as pd
 import requests
 
-from .colorimetry import log, wdj_to_stem
+from .colorimetry import as_float, log, wdj_to_stem
 
 LBL_BASE = "https://data.desi.lbl.gov/public/dr1/spectro/redux/iron/healpix"
 SURVEY_PROGRAMMES: tuple[tuple[str, str], ...] = (
@@ -31,10 +33,10 @@ ARM_LIMITS_A: dict[str, tuple[float, float]] = {
     "R": (5740.0, 7560.0),
     "Z": (7520.0, 9824.0),
 }
-COADD_WAVE_A = np.arange(3600.0, 9824.5, 0.8)
+COADD_WAVE_A: NDArray[np.float64] = np.arange(3600.0, 9824.5, 0.8, dtype=np.float64)
 WDJ_PATTERN = r"^WDJ(\d{2})(\d{2})(\d{2}\.\d+)([+-])(\d{2})(\d{2})(\d{2}\.\d+)$"
 
-_HPX64 = HEALPix(nside=64, order="nested")
+_HPX64: Any = HEALPix(nside=64, order="nested")
 _THREAD_LOCAL = threading.local()
 
 
@@ -48,8 +50,9 @@ class CatalogueCuts:
     max_teff: float | None = 9000.0
 
 
-def radec_to_healpix(ra_deg: np.ndarray | float, dec_deg: np.ndarray | float):
-    return _HPX64.lonlat_to_healpix(ra_deg * u.deg, dec_deg * u.deg)
+def radec_to_healpix(ra_deg: Any, dec_deg: Any) -> NDArray[np.int64]:
+    raw: Any = _HPX64.lonlat_to_healpix(ra_deg * u.deg, dec_deg * u.deg)
+    return cast(NDArray[np.int64], np.array(raw, dtype=np.int64))
 
 
 def get_session() -> requests.Session:
@@ -220,40 +223,53 @@ def filter_catalogue(df: pd.DataFrame, cuts: CatalogueCuts) -> pd.DataFrame:
 
 
 def coadd_target(
-    hdul, arm_waves: dict[str, np.ndarray], row_idx: int
-) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    num = np.zeros_like(COADD_WAVE_A)
-    den = np.zeros_like(COADD_WAVE_A)
+    hdul: Any, arm_waves: dict[str, NDArray[np.float64]], row_idx: int
+) -> tuple[NDArray[np.float32], NDArray[np.float32], NDArray[np.float32]]:
+    num: NDArray[np.float64] = np.zeros_like(COADD_WAVE_A)
+    den: NDArray[np.float64] = np.zeros_like(COADD_WAVE_A)
     for arm, w in arm_waves.items():
         w_lo, w_hi = ARM_LIMITS_A[arm]
-        f = np.asarray(hdul[f"{arm}_FLUX"].section[row_idx], dtype=np.float64)
-        iv = np.asarray(hdul[f"{arm}_IVAR"].section[row_idx], dtype=np.float64)
+        f: NDArray[np.float64] = np.array(
+            hdul[f"{arm}_FLUX"].section[row_idx], dtype=np.float64
+        )
+        iv: NDArray[np.float64] = np.array(
+            hdul[f"{arm}_IVAR"].section[row_idx], dtype=np.float64
+        )
         ok = (w >= w_lo) & (w <= w_hi) & np.isfinite(f) & np.isfinite(iv) & (iv > 0.0)
         if np.count_nonzero(ok) < 20:
             continue
         w_ok = w[ok]
-        in_arm = (COADD_WAVE_A >= w_ok[0]) & (COADD_WAVE_A <= w_ok[-1])
-        iv_i = np.interp(COADD_WAVE_A[in_arm], w_ok, iv[ok])
+        in_arm: NDArray[np.bool_] = (COADD_WAVE_A >= w_ok[0]) & (
+            COADD_WAVE_A <= w_ok[-1]
+        )
+        iv_i: NDArray[np.float64] = np.interp(COADD_WAVE_A[in_arm], w_ok, iv[ok])
         num[in_arm] += np.interp(COADD_WAVE_A[in_arm], w_ok, f[ok]) * iv_i
         den[in_arm] += iv_i
     good = den > 0.0
     flux = np.where(good, num / np.where(good, den, 1.0), np.nan)
+    wave_nm: NDArray[np.float32] = np.array(COADD_WAVE_A * 0.1, dtype=np.float32)
     return (
-        (COADD_WAVE_A * 0.1).astype(np.float32),
-        flux.astype(np.float32),
-        den.astype(np.float32),
+        wave_nm,
+        np.array(flux, dtype=np.float32),
+        np.array(den, dtype=np.float32),
     )
+
+
+SpectraRecord = tuple[
+    str, str, float, NDArray[np.float32], NDArray[np.float32], NDArray[np.float32]
+]
+TargetTuple = tuple[str, str, float, float, float]
 
 
 def _process_tile(
     pix: int,
-    targets: list[tuple[str, str, float, float, float]],
+    targets: list[TargetTuple],
     spec_dir: Path,
     tol_deg: float,
-) -> tuple[list[tuple[str, str, float, np.ndarray, np.ndarray, np.ndarray]], int]:
-    pending = list(targets)
+) -> tuple[list[SpectraRecord], int]:
+    pending: list[TargetTuple] = list(targets)
     grp = pix // 100
-    extracted = []
+    extracted: list[SpectraRecord] = []
     sess = get_session()
     tol2 = tol_deg**2
 
@@ -262,29 +278,31 @@ def _process_tile(
             break
         url = f"{LBL_BASE}/{survey}/{prog}/{grp}/{pix}/coadd-{survey}-{prog}-{pix}.fits"
         try:
-            with fits.open(
+            hdul_ctx: Any = cast(Any, fits).open(
                 RangeFile(sess, url), mode="readonly", memmap=False, lazy_load_hdus=True
-            ) as hdul:
+            )
+            with hdul_ctx as hdul:
                 if "FIBERMAP" not in hdul:
                     continue
-                fm = hdul["FIBERMAP"].data
-                tra = np.asarray(fm["TARGET_RA"], dtype=np.float64)
-                tdec = np.asarray(fm["TARGET_DEC"], dtype=np.float64)
-                matched, still = [], []
+                fm: Any = hdul["FIBERMAP"].data
+                tra: NDArray[np.float64] = np.asarray(fm["TARGET_RA"], dtype=np.float64)
+                tdec: NDArray[np.float64] = np.asarray(
+                    fm["TARGET_DEC"], dtype=np.float64
+                )
+                matched: list[tuple[TargetTuple, int]] = []
+                still: list[TargetTuple] = []
                 for item in pending:
                     _, _, _, ra, dec = item
-                    cos_d = np.cos(np.deg2rad(dec))
+                    cos_d = float(np.cos(np.deg2rad(dec)))
                     d2 = ((tra - ra) * cos_d) ** 2 + (tdec - dec) ** 2
                     best = int(np.nanargmin(d2))
-                    if d2[best] <= tol2:
+                    if float(d2[best]) <= tol2:
                         matched.append((item, best))
                     else:
                         still.append(item)
                 if matched:
-                    arm_waves = {
-                        arm: np.asarray(
-                            hdul[f"{arm}_WAVELENGTH"].data, dtype=np.float64
-                        )
+                    arm_waves: dict[str, NDArray[np.float64]] = {
+                        arm: np.array(hdul[f"{arm}_WAVELENGTH"].data, dtype=np.float64)
                         for arm in ("B", "R", "Z")
                         if f"{arm}_WAVELENGTH" in hdul
                         and f"{arm}_FLUX" in hdul
@@ -314,25 +332,34 @@ def stream_spectra(
     workers: int = 3,
     log_every: int = 25,
     cache_only: bool = False,
-) -> Iterator[tuple[str, str, float, np.ndarray, np.ndarray, np.ndarray]]:
+) -> Iterator[SpectraRecord]:
     spec_dir = Path(cache_dir) / "spectra"
     spec_dir.mkdir(parents=True, exist_ok=True)
     pix_all = radec_to_healpix(
         df_sub["ra_deg"].to_numpy(), df_sub["dec_deg"].to_numpy()
     )
 
-    by_pix: dict[int, list[tuple[str, str, float, float, float]]] = defaultdict(list)
+    by_pix: dict[int, list[TargetTuple]] = defaultdict(list)
     hits = 0
     for row, pix in zip(df_sub.itertuples(index=False), pix_all):
-        wdj, spt, teff = str(row.WDJname), str(row.specType), float(row.TEFF)
+        wdj = str(row.WDJname)
+        spt = str(row.specType)
+        teff = as_float(row.TEFF)
         npz_path = spec_dir / f"{wdj_to_stem(wdj)}.npz"
         if npz_path.exists():
             hits += 1
             with np.load(npz_path) as data:
-                yield wdj, spt, teff, data["w_nm"], data["flux"], data["ivar"]
+                yield (
+                    wdj,
+                    spt,
+                    teff,
+                    np.asarray(data["w_nm"], dtype=np.float32),
+                    np.asarray(data["flux"], dtype=np.float32),
+                    np.asarray(data["ivar"], dtype=np.float32),
+                )
         elif not cache_only:
             by_pix[int(pix)].append(
-                (wdj, spt, teff, float(row.ra_deg), float(row.dec_deg))
+                (wdj, spt, teff, as_float(row.ra_deg), as_float(row.dec_deg))
             )
 
     log("cache", f"Disk hits: {hits}/{len(df_sub)} | Tiles to fetch: {len(by_pix)}")
