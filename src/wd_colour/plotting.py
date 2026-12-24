@@ -34,7 +34,9 @@ from .colorimetry import (
 
 _M_SRGB_TO_XYZ: NDArray[np.float64] = np.linalg.inv(M_XYZ_TO_SRGB)
 
-_CLARET_PROFILES: dict[str, tuple[NDArray[np.float64], NDArray[np.float64], NDArray[np.float64]]] = {
+_CLARET_PROFILES: dict[
+    str, tuple[NDArray[np.float64], NDArray[np.float64], NDArray[np.float64]]
+] = {
     "DZ": (
         np.array([0.46, 0.24, -0.10, 0.04]),
         np.array([0.56, 0.22, -0.06, 0.03]),
@@ -114,8 +116,9 @@ def apply_style() -> None:
     )
 
 
-def _claret_eval(mu: NDArray[np.float64], coeffs: NDArray[np.float64], clamp: bool = True) -> NDArray[np.float64]:
-    """Claret four-term limb-darkening law (Eq. 9 of Hollands et al. 2026) in float64."""
+def _claret_eval(
+    mu: NDArray[np.float64], coeffs: NDArray[np.float64], clamp: bool = True
+) -> NDArray[np.float64]:
     mu_c = np.clip(np.asarray(mu, dtype=np.float64), 0.0, 1.0)
     terms = sum(
         float(coeffs[k - 1]) * (1.0 - np.power(mu_c, 0.5 * k)) for k in range(1, 5)
@@ -173,7 +176,9 @@ def _cie_background(
     xyz = np.stack([xx, yy, np.maximum(1.0 - xx - yy, 0.0)], axis=-1)
     lin = np.clip(np.einsum("ij,...j->...i", M_XYZ_TO_SRGB, xyz), 0.0, None)
     peak: NDArray[np.float64] = np.max(lin, axis=-1, keepdims=True)
-    disp: NDArray[np.float64] = srgb_oetf(np.divide(lin, peak, out=np.zeros_like(lin), where=peak > 0))
+    disp: NDArray[np.float64] = srgb_oetf(
+        np.divide(lin, peak, out=np.zeros_like(lin), where=peak > 0)
+    )
     sl_xy = CMF_XYZ[:, :2] / CMF_XYZ.sum(axis=1, keepdims=True)
     inside = (
         MplPath(sl_xy)
