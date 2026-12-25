@@ -119,7 +119,9 @@ def main() -> None:
     rng = np.random.default_rng(args.seed)
 
     chrom = pd.read_csv(tables / f"{run_tag}_chromaticities.csv")
-    chrom = chrom.loc[~chrom["star_id"].isin(list(EXCLUDED_CALIBRATION_ARTEFACTS))].copy()
+    chrom = chrom.loc[
+        ~chrom["star_id"].isin(list(EXCLUDED_CALIBRATION_ARTEFACTS))
+    ].copy()
     outliers = pd.read_csv(tables / f"{run_tag}_outliers.csv")
     passed = pd.read_csv(tables / f"{run_tag}_verification_passed.csv")
     failed = pd.read_csv(tables / f"{run_tag}_verification_failed.csv")

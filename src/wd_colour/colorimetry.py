@@ -76,7 +76,12 @@ def xy_to_uv1960(x: np.ndarray | float, y: np.ndarray | float):
     return (4.0 * x) / denom, (6.0 * y) / denom
 
 
-def _build_blackbody_locus() -> tuple[NDArray[np.float64], NDArray[np.float64], NDArray[np.float64], NDArray[np.float64]]:
+def _build_blackbody_locus() -> tuple[
+    NDArray[np.float64],
+    NDArray[np.float64],
+    NDArray[np.float64],
+    NDArray[np.float64],
+]:
     temps = np.geomspace(1500.0, 150000.0, 2500)
     w_m = WAVE_GRID_NM[None, :] * 1e-9
     h, c, k_b = 6.62607015e-34, 2.99792458e8, 1.380649e-23
@@ -133,7 +138,9 @@ def clean_spectrum(
     if float(np.max(np.diff(w_core))) > max_gap_nm:
         return None, "large_masked_gap"
 
-    f_lin: NDArray[np.float64] = np.interp(WAVE_GRID_NM, w_good, f_good, left=float(f_good[0]), right=float(f_good[-1]))
+    f_lin: NDArray[np.float64] = np.interp(
+        WAVE_GRID_NM, w_good, f_good, left=float(f_good[0]), right=float(f_good[-1])
+    )
     return np.clip(f_lin, 0.0, None), "ok"
 
 

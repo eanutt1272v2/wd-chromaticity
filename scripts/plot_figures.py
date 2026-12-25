@@ -221,7 +221,9 @@ def main() -> None:
     fig_dir = args.out_dir / "figures" / "chromaticity"
     fig_dir.mkdir(parents=True, exist_ok=True)
     chrom_df = pd.read_csv(chrom_csv)
-    chrom_df = chrom_df.loc[~chrom_df["star_id"].isin(list(EXCLUDED_CALIBRATION_ARTEFACTS))]
+    chrom_df = chrom_df.loc[
+        ~chrom_df["star_id"].isin(list(EXCLUDED_CALIBRATION_ARTEFACTS))
+    ]
     benchmark_ids = _load_hollands_benchmarks(
         ROOT_DIR / "data" / "raw" / "hollands2026_stars.txt"
     )
@@ -242,9 +244,7 @@ def main() -> None:
 
     raw_subsamples: list[str] = cast(list[str], args.subsamples or [])
     prefixes = [
-        p.strip()
-        for p in raw_subsamples
-        if p.strip() and p.strip().lower() != "none"
+        p.strip() for p in raw_subsamples if p.strip() and p.strip().lower() != "none"
     ]
     spt_series: pd.Series = chrom_df["specType"].astype(str)
     spt_upper = spt_series.str.upper()

@@ -106,7 +106,11 @@ def main() -> None:
         )
     pd.DataFrame(rejected).to_csv(tables_dir / f"{run_tag}_rejected.csv", index=False)
 
-    n_outliers = int(as_float(results_df["is_outlier"].astype(int).sum())) if not results_df.empty else 0
+    n_outliers = (
+        int(as_float(results_df["is_outlier"].astype(int).sum()))
+        if not results_df.empty
+        else 0
+    )
     log(
         "survey",
         f"Valid: {len(results_df)} | Outliers: {n_outliers} | Rejected: {len(rejected)}",

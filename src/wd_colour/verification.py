@@ -131,7 +131,9 @@ def query_ps1(
         if has_pm and gaia_row is not None:
             ra_p, dec_p = propagate_gaia(gaia_row, yr)
             seps.append(
-                angular_sep_arcsec(ra_p, dec_p, as_float(row["raMean"]), as_float(row["decMean"]))
+                angular_sep_arcsec(
+                    ra_p, dec_p, as_float(row["raMean"]), as_float(row["decMean"])
+                )
             )
         else:
             seps.append(as_float(row["distance"]) * 3600.0)

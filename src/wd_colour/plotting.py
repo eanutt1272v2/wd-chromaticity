@@ -20,6 +20,7 @@ import matplotlib.pyplot as plt
 from typing import Any
 
 import numpy as np
+
 FloatArray = np.ndarray[Any, np.dtype[np.float64]]
 import pandas as pd
 
@@ -36,9 +37,7 @@ from .colorimetry import (
 
 _M_SRGB_TO_XYZ: FloatArray = np.linalg.inv(M_XYZ_TO_SRGB)
 
-_CLARET_PROFILES: dict[
-    str, tuple[FloatArray, FloatArray, FloatArray]
-] = {
+_CLARET_PROFILES: dict[str, tuple[FloatArray, FloatArray, FloatArray]] = {
     "DZ": (
         np.array([0.46, 0.24, -0.10, 0.04]),
         np.array([0.56, 0.22, -0.06, 0.03]),
@@ -118,9 +117,7 @@ def apply_style() -> None:
     )
 
 
-def _claret_eval(
-    mu: FloatArray, coeffs: FloatArray, clamp: bool = True
-) -> FloatArray:
+def _claret_eval(mu: FloatArray, coeffs: FloatArray, clamp: bool = True) -> FloatArray:
     mu_c = np.clip(np.asarray(mu, dtype=np.float64), 0.0, 1.0)
     terms = sum(
         float(coeffs[k - 1]) * (1.0 - np.power(mu_c, 0.5 * k)) for k in range(1, 5)
@@ -190,9 +187,7 @@ def _cie_background(
     return disp
 
 
-def _uv_to_xy(
-    u_val: FloatArray, v_val: FloatArray
-) -> tuple[FloatArray, FloatArray]:
+def _uv_to_xy(u_val: FloatArray, v_val: FloatArray) -> tuple[FloatArray, FloatArray]:
     denom = 2.0 * u_val - 8.0 * v_val + 4.0
     return (3.0 * u_val) / denom, (2.0 * v_val) / denom
 
