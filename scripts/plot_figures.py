@@ -59,7 +59,7 @@ def _select_labels(
     chosen = [sid for sid in explicit_ids if sid in present]
     if top_n > 0 and not sub_df.empty:
         ranked = (
-            sub_df.reindex(sub_df["duv_abs"].sort_values(ascending=False).index)[
+            sub_df.iloc[np.argsort(-sub_df["duv_abs"].to_numpy(dtype=np.float64))][
                 "star_id"
             ]
             .astype(str)
@@ -221,7 +221,7 @@ def main() -> None:
     fig_dir = args.out_dir / "figures" / "chromaticity"
     fig_dir.mkdir(parents=True, exist_ok=True)
     chrom_df = pd.read_csv(chrom_csv)
-    chrom_df = chrom_df[~chrom_df["star_id"].isin(EXCLUDED_CALIBRATION_ARTEFACTS)]
+    chrom_df = chrom_df.loc[~chrom_df["star_id"].isin(list(EXCLUDED_CALIBRATION_ARTEFACTS))]
     benchmark_ids = _load_hollands_benchmarks(
         ROOT_DIR / "data" / "raw" / "hollands2026_stars.txt"
     )
@@ -246,9 +246,10 @@ def main() -> None:
         for p in raw_subsamples
         if p.strip() and p.strip().lower() != "none"
     ]
-    spt_upper = chrom_df["specType"].astype(str).str.upper()
+    spt_series: pd.Series = chrom_df["specType"].astype(str)
+    spt_upper = spt_series.str.upper()
     for prefix in prefixes:
-        sub_df = chrom_df[spt_upper.str.startswith(prefix.upper())]
+        sub_df = chrom_df.loc[spt_upper.str.startswith(prefix.upper())]
         if sub_df.empty:
             continue
         sub_labels = _select_labels(sub_df, explicit_labels, args.top_labels)

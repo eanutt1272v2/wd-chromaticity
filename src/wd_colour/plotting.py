@@ -1,8 +1,10 @@
+# pyright: reportUnknownMemberType=false
 from __future__ import annotations
 
 from collections.abc import Iterable
 from dataclasses import dataclass
 import logging
+import math
 from pathlib import Path
 import re
 import shutil
@@ -18,7 +20,7 @@ import matplotlib.pyplot as plt
 from typing import Any
 
 import numpy as np
-from numpy.typing import NDArray
+FloatArray = np.ndarray[Any, np.dtype[np.float64]]
 import pandas as pd
 
 from .colorimetry import (
@@ -32,10 +34,10 @@ from .colorimetry import (
     srgb_oetf,
 )
 
-_M_SRGB_TO_XYZ: NDArray[np.float64] = np.linalg.inv(M_XYZ_TO_SRGB)
+_M_SRGB_TO_XYZ: FloatArray = np.linalg.inv(M_XYZ_TO_SRGB)
 
 _CLARET_PROFILES: dict[
-    str, tuple[NDArray[np.float64], NDArray[np.float64], NDArray[np.float64]]
+    str, tuple[FloatArray, FloatArray, FloatArray]
 ] = {
     "DZ": (
         np.array([0.46, 0.24, -0.10, 0.04]),
@@ -117,8 +119,8 @@ def apply_style() -> None:
 
 
 def _claret_eval(
-    mu: NDArray[np.float64], coeffs: NDArray[np.float64], clamp: bool = True
-) -> NDArray[np.float64]:
+    mu: FloatArray, coeffs: FloatArray, clamp: bool = True
+) -> FloatArray:
     mu_c = np.clip(np.asarray(mu, dtype=np.float64), 0.0, 1.0)
     terms = sum(
         float(coeffs[k - 1]) * (1.0 - np.power(mu_c, 0.5 * k)) for k in range(1, 5)
@@ -128,8 +130,8 @@ def _claret_eval(
 
 
 def claret_rgb_at_mu(
-    mu: NDArray[np.float64], lin_rgb: Any, spec_type: str = "DZ", clamp: bool = True
-) -> NDArray[np.float64]:
+    mu: FloatArray, lin_rgb: Any, spec_type: str = "DZ", clamp: bool = True
+) -> FloatArray:
     upper = str(spec_type).upper()
     key = "DQ" if upper.startswith("DQ") else ("DZ" if upper.startswith("DZ") else "DA")
     c_r, c_g, c_b = _CLARET_PROFILES[key]
@@ -148,7 +150,7 @@ def claret_rgb_at_mu(
 
 def make_stellar_disc(
     lin_rgb: Any, spec_type: str = "DZ", size: int = 512, supersample: int = 2
-) -> NDArray[np.float64]:
+) -> FloatArray:
     n = size * supersample
     span = 1.18
     coords = np.linspace(-span, span, n)
@@ -171,14 +173,13 @@ def make_stellar_disc(
 
 def _cie_background(
     x_min: float, x_max: float, y_min: float, y_max: float, n: int = 480
-) -> NDArray[np.float64]:
+) -> FloatArray:
     xx, yy = np.meshgrid(np.linspace(x_min, x_max, n), np.linspace(y_min, y_max, n))
     xyz = np.stack([xx, yy, np.maximum(1.0 - xx - yy, 0.0)], axis=-1)
     lin = np.clip(np.einsum("ij,...j->...i", M_XYZ_TO_SRGB, xyz), 0.0, None)
-    peak: NDArray[np.float64] = np.max(lin, axis=-1, keepdims=True)
-    disp: NDArray[np.float64] = srgb_oetf(
-        np.divide(lin, peak, out=np.zeros_like(lin), where=peak > 0)
-    )
+    peak: FloatArray = lin.max(axis=-1, keepdims=True)
+    normed: FloatArray = lin / np.maximum(peak, 1e-30)
+    disp: FloatArray = srgb_oetf(normed)
     sl_xy = CMF_XYZ[:, :2] / CMF_XYZ.sum(axis=1, keepdims=True)
     inside = (
         MplPath(sl_xy)
@@ -190,8 +191,8 @@ def _cie_background(
 
 
 def _uv_to_xy(
-    u_val: NDArray[np.float64], v_val: NDArray[np.float64]
-) -> tuple[NDArray[np.float64], NDArray[np.float64]]:
+    u_val: FloatArray, v_val: FloatArray
+) -> tuple[FloatArray, FloatArray]:
     denom = 2.0 * u_val - 8.0 * v_val + 4.0
     return (3.0 * u_val) / denom, (2.0 * v_val) / denom
 
@@ -256,7 +257,7 @@ def plot_cie_diagram(
         u0, v0 = BB_U[idx_t], BB_V[idx_t]
         i1, i2 = max(idx_t - 2, 0), min(idx_t + 2, len(BB_TEMPS) - 1)
         du_t, dv_t = BB_U[i2] - BB_U[i1], BB_V[i2] - BB_V[i1]
-        norm = float(np.hypot(du_t, dv_t))
+        norm = math.hypot(float(du_t), float(dv_t))
         if norm == 0.0:
             continue
         nu, nv = -dv_t / norm, du_t / norm
@@ -284,7 +285,7 @@ def plot_cie_diagram(
             )
 
     bench_set = set(benchmark_ids)
-    is_bench = results_df["star_id"].isin(bench_set)
+    is_bench = results_df["star_id"].isin(list(bench_set))
     cand_df = results_df[~is_bench]
     bench_df = results_df[is_bench]
 

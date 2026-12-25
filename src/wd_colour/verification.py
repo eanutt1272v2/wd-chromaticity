@@ -3,6 +3,7 @@ from __future__ import annotations
 from concurrent.futures import ThreadPoolExecutor
 import io
 import time
+from typing import Any, cast
 
 from astropy import units as u  # type: ignore[import-untyped]
 from astropy.coordinates import SkyCoord  # type: ignore[import-untyped]
@@ -11,6 +12,7 @@ import numpy as np
 import pandas as pd
 import requests
 
+from .colorimetry import as_float
 from .desi import LBL_BASE, SURVEY_PROGRAMMES, RangeFile, get_session, radec_to_healpix
 
 PS1_URL = "https://catalogs.mast.stsci.edu/api/v0.1/panstarrs/dr2/mean.csv"
@@ -30,7 +32,7 @@ LIT_TABLES: tuple[tuple[str, str], ...] = (
 def _get_with_retries(
     sess: requests.Session,
     url: str,
-    params: dict[str, object],
+    params: dict[str, Any],
     timeout: float = 30.0,
     attempts: int = 4,
 ) -> requests.Response | None:
@@ -51,7 +53,7 @@ def angular_sep_arcsec(ra1: float, dec1: float, ra2: float, dec2: float) -> floa
     return float(np.hypot((ra1 - ra2) * cos_d, dec1 - dec2) * 3600.0)
 
 
-def propagate_gaia(row: dict, target_year: float) -> tuple[float, float]:
+def propagate_gaia(row: dict[str, Any], target_year: float) -> tuple[float, float]:
     dt = float(target_year) - float(row.get("ref_epoch", 2016.0))
     cos_d = float(np.cos(np.deg2rad(float(row["dec"]))))
     return (
@@ -65,7 +67,7 @@ def query_gaia_dr3(
     ra_j2000: float,
     dec_j2000: float,
     radius_arcsec: float = 25.0,
-) -> dict | None:
+) -> dict[str, Any] | None:
     adql = (
         "SELECT TOP 10 source_id, ra, dec, parallax, pmra, pmdec, ref_epoch, ruwe "
         "FROM gaiadr3.gaia_source "
@@ -83,8 +85,8 @@ def query_gaia_dr3(
     if df.empty:
         return None
     seps = []
-    for row in df.itertuples(index=False):
-        rd = row._asdict()
+    for _, row in df.iterrows():
+        rd: dict[str, Any] = row.to_dict()
         ra0, dec0 = (
             propagate_gaia(rd, 2000.0)
             if np.isfinite(rd.get("pmra", np.nan))
@@ -99,8 +101,8 @@ def query_ps1(
     sess: requests.Session,
     ra_j2000: float,
     dec_j2000: float,
-    gaia_row: dict | None,
-) -> dict | None:
+    gaia_row: dict[str, Any] | None,
+) -> dict[str, Any] | None:
     cols = "[objID,raMean,decMean,distance,epochMean,gMeanPSFMag,rMeanPSFMag,iMeanPSFMag,zMeanPSFMag]"
     resp = _get_with_retries(
         sess,
@@ -119,19 +121,20 @@ def query_ps1(
         return None
     has_pm = gaia_row is not None and np.isfinite(gaia_row.get("pmra", np.nan))
     seps = []
-    for row in df.itertuples(index=False):
+    for _, row in df.iterrows():
+        ep = as_float(row["epochMean"])
         yr = (
-            2000.0 + (float(row.epochMean) - 51544.5) / 365.25
-            if np.isfinite(row.epochMean) and row.epochMean > 40000
+            2000.0 + (ep - 51544.5) / 365.25
+            if np.isfinite(ep) and ep > 40000.0
             else 2012.5
         )
-        if has_pm:
+        if has_pm and gaia_row is not None:
             ra_p, dec_p = propagate_gaia(gaia_row, yr)
             seps.append(
-                angular_sep_arcsec(ra_p, dec_p, float(row.raMean), float(row.decMean))
+                angular_sep_arcsec(ra_p, dec_p, as_float(row["raMean"]), as_float(row["decMean"]))
             )
         else:
-            seps.append(float(row.distance) * 3600.0)
+            seps.append(as_float(row["distance"]) * 3600.0)
     df["prop_sep"] = seps
     best = df.sort_values("prop_sep").iloc[0]
     g, rm, im = (
@@ -197,12 +200,13 @@ def dichroic_overlap_zscore(
     for survey, prog in SURVEY_PROGRAMMES:
         url = f"{LBL_BASE}/{survey}/{prog}/{grp}/{pix}/coadd-{survey}-{prog}-{pix}.fits"
         try:
-            with fits.open(
+            hdul_ctx: Any = cast(Any, fits).open(
                 RangeFile(sess, url), mode="readonly", memmap=False, lazy_load_hdus=True
-            ) as hdul:
+            )
+            with hdul_ctx as hdul:
                 if "FIBERMAP" not in hdul:
                     continue
-                fm = hdul["FIBERMAP"].data
+                fm: Any = hdul["FIBERMAP"].data
                 d2 = (
                     (np.asarray(fm["TARGET_RA"]) - ra_deg) * np.cos(np.deg2rad(dec_deg))
                 ) ** 2 + (np.asarray(fm["TARGET_DEC"]) - dec_deg) ** 2
@@ -237,9 +241,8 @@ def estimate_distance_and_ebv(
     if not np.isfinite(parallax_mas) or parallax_mas <= 0.0:
         return np.nan, np.nan
     dist_pc = float(1000.0 / parallax_mas)
-    gal_b = float(
-        SkyCoord(ra=ra_deg * u.deg, dec=dec_deg * u.deg, frame="icrs").galactic.b.rad
-    )
+    gal_coord: Any = SkyCoord(ra=ra_deg * u.deg, dec=dec_deg * u.deg, frame="icrs")
+    gal_b = float(gal_coord.galactic.b.rad)
     sin_b = max(abs(float(np.sin(gal_b))), 0.12)
     z_pc = abs(dist_pc * float(np.sin(gal_b)))
     ebv = float(0.03 * (1.0 - np.exp(-z_pc / 125.0)) / sin_b)

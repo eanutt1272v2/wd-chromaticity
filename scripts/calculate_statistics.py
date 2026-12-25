@@ -119,15 +119,16 @@ def main() -> None:
     rng = np.random.default_rng(args.seed)
 
     chrom = pd.read_csv(tables / f"{run_tag}_chromaticities.csv")
-    chrom = chrom[~chrom["star_id"].isin(EXCLUDED_CALIBRATION_ARTEFACTS)].copy()
+    chrom = chrom.loc[~chrom["star_id"].isin(list(EXCLUDED_CALIBRATION_ARTEFACTS))].copy()
     outliers = pd.read_csv(tables / f"{run_tag}_outliers.csv")
     passed = pd.read_csv(tables / f"{run_tag}_verification_passed.csv")
     failed = pd.read_csv(tables / f"{run_tag}_verification_failed.csv")
 
-    is_dq = chrom["specType"].astype(str).str.upper().str.startswith("DQ")
-    is_dz = chrom["specType"].astype(str).str.upper().str.startswith("DZ")
-    is_dza = chrom["specType"].astype(str).str.upper() == "DZA"
-    cct_valid = chrom["cct_K"].dropna()
+    spt_s: pd.Series = chrom["specType"].astype(str)
+    is_dq = spt_s.str.upper().str.startswith("DQ")
+    is_dz = spt_s.str.upper().str.startswith("DZ")
+    is_dza = spt_s.str.upper() == "DZA"
+    cct_valid: pd.Series = chrom["cct_K"].dropna()
 
     section("Sample and CCT summary")
     print(
@@ -139,16 +140,16 @@ def main() -> None:
         f"({100.0 * len(cct_valid) / len(chrom):.1f}%)"
     )
     print(
-        f"Median CCT (in-locus): {float(cct_valid.median()):.0f} K "
+        f"Median CCT (in-locus): {as_float(cct_valid.median()):.0f} K "
         f"(16th-84th pct: {float(np.percentile(cct_valid, 16)):.0f}-"
         f"{float(np.percentile(cct_valid, 84)):.0f} K)"
     )
-    print(f"In sRGB gamut: {int(chrom['in_srgb_gamut'].sum())}/{len(chrom)}")
+    print(f"In sRGB gamut: {int(as_float(chrom['in_srgb_gamut'].sum()))}/{len(chrom)}")
 
     dc_chrom_path = args.dc_dir / "tables" / f"{args.dc_dir.name}_chromaticities.csv"
     if dc_chrom_path.exists():
         dc_chrom = pd.read_csv(dc_chrom_path)
-        dc_out = int(dc_chrom["is_outlier"].sum())
+        dc_out = int(as_float(dc_chrom["is_outlier"].sum()))
         res_raw = fisher_exact(
             [
                 [len(outliers), len(chrom) - len(outliers)],
@@ -173,7 +174,7 @@ def main() -> None:
     k_tilt = (0.15 / 2.5) * np.log(10.0) / (620.0 - 480.0)
     tilt_factor: NDArray[np.float64] = np.exp(-k_tilt * (WAVE_GRID_NM - 550.0))
 
-    in_locus = chrom[~chrom["is_outlier"]]
+    in_locus = chrom.loc[~chrom["is_outlier"].astype(bool)]
     in_plus: set[str] = set()
     in_minus: set[str] = set()
     in_shifts: list[float] = []
@@ -269,9 +270,9 @@ def main() -> None:
     out_df.to_csv(tables / f"{run_tag}_duv_uncertainties.csv", index=False)
     print(
         f"Verified outliers (N={len(out_df)}): "
-        f"median sig_mc={float(out_df['sig_mc'].median()):.5f}, "
-        f"median sig_tot={float(out_df['sig_tot'].median()):.5f} | "
-        f"P_tot >= 0.95: {int((out_df['p_tot'] >= 0.95).sum())}/{len(out_df)}"
+        f"median sig_mc={as_float(out_df['sig_mc'].median()):.5f}, "
+        f"median sig_tot={as_float(out_df['sig_tot'].median()):.5f} | "
+        f"P_tot >= 0.95: {int(as_float((out_df['p_tot'] >= 0.95).sum()))}/{len(out_df)}"
     )
     for factor, label in ((1.3, "1.3x"), (float(np.sqrt(2.0)), "sqrt(2)x")):
         p_infl = [
@@ -307,7 +308,7 @@ def main() -> None:
     fit_na_id_trough(spec_dir, "WDJ091336.37+443405.41")
 
     section("Appendix Table 4 LaTeX rows")
-    ordered = out_df.reindex(out_df["duv"].abs().sort_values(ascending=False).index)
+    ordered = out_df.iloc[np.argsort(-out_df["duv"].abs().to_numpy(dtype=np.float64))]
     for _, r in ordered.iterrows():
         print(latex_row(r.to_dict()))
 

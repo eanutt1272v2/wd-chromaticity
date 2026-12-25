@@ -160,7 +160,7 @@ def load_catalogue(catalogue_path: Path) -> pd.DataFrame:
     df = pd.read_csv(catalogue_path, usecols=lambda c: c in usecols, low_memory=False)
     parts = df["WDJname"].astype(str).str.strip().str.extract(WDJ_PATTERN)
     valid = parts.notna().all(axis=1)
-    df = df[valid].copy()
+    df = df.loc[valid].copy()
     parts = parts[valid]
     sign = np.where(parts[3] == "+", 1.0, -1.0)
     df["ra_deg"] = 15.0 * (
@@ -180,10 +180,10 @@ def filter_catalogue(df: pd.DataFrame, cuts: CatalogueCuts) -> pd.DataFrame:
     log("filter", f"Starting valid-coordinate rows: {len(df)}")
     out = df
 
-    def apply_cut(mask: pd.Series, label: str) -> None:
+    def apply_cut(mask: Any, label: str) -> None:
         nonlocal out
         before = len(out)
-        out = out[mask]
+        out = out.loc[mask]
         after = len(out)
         pct = 100.0 * after / before if before else 0.0
         log("filter", f"{label:<36} {before:>6} -> {after:>6} ({pct:5.1f}% kept)")
@@ -341,10 +341,10 @@ def stream_spectra(
 
     by_pix: dict[int, list[TargetTuple]] = defaultdict(list)
     hits = 0
-    for row, pix in zip(df_sub.itertuples(index=False), pix_all):
-        wdj = str(row.WDJname)
-        spt = str(row.specType)
-        teff = as_float(row.TEFF)
+    for (_, row), pix in zip(df_sub.iterrows(), pix_all):
+        wdj = str(row["WDJname"])
+        spt = str(row["specType"])
+        teff = as_float(row["TEFF"])
         npz_path = spec_dir / f"{wdj_to_stem(wdj)}.npz"
         if npz_path.exists():
             hits += 1
@@ -359,7 +359,7 @@ def stream_spectra(
                 )
         elif not cache_only:
             by_pix[int(pix)].append(
-                (wdj, spt, teff, as_float(row.ra_deg), as_float(row.dec_deg))
+                (wdj, spt, teff, as_float(row["ra_deg"]), as_float(row["dec_deg"]))
             )
 
     log("cache", f"Disk hits: {hits}/{len(df_sub)} | Tiles to fetch: {len(by_pix)}")

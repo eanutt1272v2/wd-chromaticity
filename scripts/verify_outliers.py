@@ -223,8 +223,8 @@ def _inspect_target(
             ),
             "ps1_g_r": ps1_gr,
             "ps1_r_i": ps1_ri,
-            "delta_g_r": float(row["ps1_synth_g_r"]) - ps1_gr,
-            "delta_r_i": float(row["ps1_synth_r_i"]) - ps1_ri,
+            "delta_g_r": as_float(row["ps1_synth_g_r"]) - ps1_gr,
+            "delta_r_i": as_float(row["ps1_synth_r_i"]) - ps1_ri,
             "overlap_sigma": ov_sigma,
             "vizier": vizier_hits,
         }

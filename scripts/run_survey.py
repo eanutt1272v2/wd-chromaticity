@@ -7,7 +7,7 @@ from pathlib import Path
 import pandas as pd
 
 from wd_colour import DEFAULT_CACHE_DIR, DEFAULT_CATALOGUE_PATH, DEFAULT_OUTPUT_DIR
-from wd_colour.colorimetry import clean_spectrum, log, spectrum_to_colour
+from wd_colour.colorimetry import as_float, clean_spectrum, log, spectrum_to_colour
 from wd_colour.desi import (
     CatalogueCuts,
     filter_catalogue,
@@ -106,7 +106,7 @@ def main() -> None:
         )
     pd.DataFrame(rejected).to_csv(tables_dir / f"{run_tag}_rejected.csv", index=False)
 
-    n_outliers = int(results_df["is_outlier"].sum()) if not results_df.empty else 0
+    n_outliers = int(as_float(results_df["is_outlier"].astype(int).sum())) if not results_df.empty else 0
     log(
         "survey",
         f"Valid: {len(results_df)} | Outliers: {n_outliers} | Rejected: {len(rejected)}",

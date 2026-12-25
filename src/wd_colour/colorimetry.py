@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import time
+from typing import Any
 import colour
 import numpy as np
 from numpy.typing import NDArray
@@ -15,7 +16,7 @@ M_XYZ_TO_SRGB: NDArray[np.float64] = np.array(
 )
 
 WAVE_GRID_NM: NDArray[np.float64] = np.arange(360.0, 831.0, 1.0, dtype=np.float64)
-_CMF_RAW = colour.MSDS_CMFS["CIE 1931 2 Degree Standard Observer"]
+_CMF_RAW: Any = colour.MSDS_CMFS["CIE 1931 2 Degree Standard Observer"]
 CMF_XYZ: NDArray[np.float64] = np.column_stack(
     [
         np.interp(WAVE_GRID_NM, _CMF_RAW.wavelengths, _CMF_RAW.values[:, i])
@@ -57,7 +58,7 @@ def log(stage: str, msg: str, level: str = "INFO") -> None:
     )
 
 
-def as_float(value: object) -> float:
+def as_float(value: Any) -> float:
     if value is None:
         return float("nan")
     try:
@@ -83,7 +84,12 @@ def _build_blackbody_locus() -> tuple[NDArray[np.float64], NDArray[np.float64], 
     xyz = ((1.0 / (w_m**5)) / np.expm1(arg)) @ CMF_XYZ
     xy = xyz[:, :2] / xyz.sum(axis=1, keepdims=True)
     u, v = xy_to_uv1960(xy[:, 0], xy[:, 1])
-    return temps, xy, u, v
+    return (
+        np.asarray(temps, dtype=np.float64),
+        np.asarray(xy, dtype=np.float64),
+        np.asarray(u, dtype=np.float64),
+        np.asarray(v, dtype=np.float64),
+    )
 
 
 BB_TEMPS, BB_XY, BB_U, BB_V = _build_blackbody_locus()
@@ -127,7 +133,7 @@ def clean_spectrum(
     if float(np.max(np.diff(w_core))) > max_gap_nm:
         return None, "large_masked_gap"
 
-    f_lin = np.interp(WAVE_GRID_NM, w_good, f_good, left=f_good[0], right=f_good[-1])
+    f_lin: NDArray[np.float64] = np.interp(WAVE_GRID_NM, w_good, f_good, left=float(f_good[0]), right=float(f_good[-1]))
     return np.clip(f_lin, 0.0, None), "ok"
 
 
